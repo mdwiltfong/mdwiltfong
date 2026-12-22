@@ -1,37 +1,36 @@
-# My Herdr setup
+# Shared Herdr configuration
 
-I use [Herdr desktop](https://herdr.dev/app/docs/) on Windows and [Herdr TUI](https://herdr.dev/tui/docs/configuration/) in WSL. This folder keeps my settings for each one in Git.
+This folder contains the shared settings an agent can apply when asked to sync
+Herdr on a machine.
 
-| Client | My setup | Files |
-| --- | --- | --- |
-| Windows desktop | Main layout at 120% zoom, Paper in light mode and Graphite in dark mode, JetBrains Mono and Geist | [Settings](desktop/settings.json) · [Sidebar and panel widths](desktop/layout.json) · [Shortcuts](desktop/keys.json) |
-| WSL terminal | Dracula in both light and dark mode | [Config](tui/config.toml) |
+- [Desktop settings](desktop/settings.json)
+- [Desktop layout choices](desktop/layout.json)
+- [Desktop shortcuts](desktop/keys.json)
+- [TUI configuration](tui/config.toml)
 
-## Set up a new machine
+## Sync with an agent
 
-Install Git and Python 3.11 or newer. Each client needs Python in the environment where it runs. Open Herdr desktop first so it can receive layout commands.
+Point the agent at this folder and ask it to pull the latest configuration and
+apply the relevant settings locally.
 
-From PowerShell in a folder on your Windows drive, run the following commands. Skip the last line if you only use the desktop app.
+For an existing checkout:
 
-```powershell
-git clone https://github.com/mdwiltfong/mdwiltfong.git
-cd mdwiltfong
-py -3 herdr/sync.py desktop
-wsl.exe --exec python3 herdr/sync.py tui
+```sh
+git pull --ff-only
 ```
 
-For a terminal-only install, clone the same repo inside WSL and run `python3 herdr/sync.py tui` from its root. For an open TUI, press **Ctrl+B**, then **Shift+R** to reload. [Named sessions share the same config](https://herdr.dev/tui/docs/persistence-remote/).
+The agent should then:
 
-Add `--dry-run` to either installer command to preview file changes.
+1. Read the installed Herdr documentation and inspect the current configuration.
+2. Back up affected local files.
+3. Apply shared desktop settings and appropriate shortcuts while preserving
+   unrelated settings, machine-specific paths, and platform keyboard behavior.
+4. Use Herdr's supported commands for layout choices; do not hand-edit app-owned
+   layout state or shipped layouts.
+5. For the TUI, apply the shared theme while preserving unrelated local options,
+   validate with `herdr config check`, and reload the TUI when needed.
+6. Check for configuration errors and verify the result locally.
 
-## Keep machines in sync
-
-Edit the files linked above and commit the changes. On each other machine, run `git pull --ff-only` from the repo root and repeat the installer commands for the clients you use. Sync is manual. The installer runs locally and never uploads changes made in the app.
-
-## What changes locally
-
-- Desktop merges settings and shortcuts into `~/.config/herdr-app` under your Windows user profile. Matching keys take the values here. Other shortcuts, WSL preferences and worktree paths stay local. The script uses Herdr's commands to select Main, apply both themes and size the sidebar and side panel.
-- TUI validates the result with `herdr config check`. It installs the full config on a fresh setup. For an existing file it updates the theme name and automatic switching, keeping other options and custom color overrides. The default path is `~/.config/herdr/config.toml` inside WSL.
-- The script respects `HERDR_APP_HOME`, `HERDR_CONFIG_PATH` and `XDG_CONFIG_HOME`. Before replacing a preferences file it saves a sibling `.bak-…` copy and prints its path. To undo a file change, copy the backup over the original. Restore previous layout choices in the app.
-
-Sessions, terminals, workspace names, connections, logs and Herdr's generated files stay on each machine.
+Sync is performed only when requested. There are no sync scripts, background
+jobs, or scheduled tasks. Local desktop files and machine details must not be
+uploaded to this repository.
