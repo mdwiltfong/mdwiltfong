@@ -1,6 +1,6 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, Tabs, Tab, TextView } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
@@ -141,14 +141,14 @@ export default class Files extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       if (this.context) {
-        this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+        this.saved.set(this.context.key, { folders: this.folders, file: this.file, mode: this.markdown?.mode });
         this.context.watch?.pending?.cancel();
       }
       const saved = this.saved.get(next);
       this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
       this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
       this.loading = false;
-      if (saved?.file) this.show(saved.file, cx);
+      if (saved?.file) this.show(saved.file, cx, saved.mode);
     }
     const context = this.context;
     const now = Date.now();
@@ -231,8 +231,8 @@ export default class Files extends View {
     cx.notify();
   }
 
-  show(path, cx) {
-    this.code?.release(); this.code = null; this.file = path; this.fileError = null;
+  show(path, cx, mode = "Preview") {
+    this.code?.release(); this.code = null; this.markdown = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
     const context = this.context, root = this.root, on = this.on;
     cx.spawn(async cx => {
@@ -242,12 +242,43 @@ export default class Files extends View {
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
         const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";
-        this.code = EditorState.new({ language: LANG[ext] ?? ext, readonly: true, soft_wrap: true,
-          value: text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text,
+        const isMarkdown = /\.(md|markdown)$/i.test(path);
+        const value = text.length > 400000 ? text.slice(0, 400000) + "\n… (file truncated)" : text;
+        this.code = EditorState.new({ language: isMarkdown ? "markdown" : LANG[ext] ?? ext, readonly: true, soft_wrap: true, value,
           syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+        if (isMarkdown) this.markdown = { text: value, mode };
       } catch { if (this.file === path && this.current(context)) this.fileError = "Cannot preview this file (binary, too large, or unreadable)"; }
       finally { cx.notify(); }
     });
+  }
+
+  markdownTabs(t) {
+    return Tabs.new("files-mode").accessibility_label("Markdown view").flex().flex_row().flex_none()
+      .p(2).gap(2).rounded(7).bg(t.chrome).text_size(12)
+      .children(["Source", "Preview"].map(mode => {
+        const active = this.markdown.mode === mode;
+        return Tab.new(mode).selected(active).accessibility_label(mode).cursor_pointer()
+          .h(23).px(8).rounded(5).flex().items_center()
+          .when(active, el => el.bg(t.selected).text_color(t.foreground).font_semibold())
+          .when(!active, el => el.text_color(t.muted).hover(s => s.bg(t.hover)))
+          .on_click((_e, cx) => {
+            if (this.markdown.mode === mode) return;
+            if (mode === "Preview") this.code.blur();
+            this.markdown.mode = mode;
+            cx.notify();
+          }).child(mode);
+      }));
+  }
+
+  fileView(t) {
+    if (!this.code) return div().p(12).text_color(t.dim).child(this.fileError || "Loading file…");
+    const font = settings();
+    if (this.markdown?.mode === "Preview") {
+      return TextView.markdown(`files-preview-${this.file}`, this.markdown.text)
+        .raw_html(false).selectable(true).scrollable(true)
+        .flex_1().min_h(0).min_w(0).p(14).text_size(font.font_size);
+    }
+    return Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0);
   }
 
   rows(prefix, depth, out, t) {
@@ -270,7 +301,6 @@ export default class Files extends View {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme();
-    const font = this.code ? settings() : null;
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
       .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
@@ -278,13 +308,11 @@ export default class Files extends View {
         .when(bare, el => el.text_size(12.5))
         .when(!bare, el => el.border_b(1).border_color(t.border))
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
-        .child((bare ? div().font_medium() : div().font_semibold()).child("Files"))
+        .child(this.markdown ? this.markdownTabs(t) : (bare ? div().font_medium() : div().font_semibold()).child("Files"))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(bare ? 12.5 : 12).text_color(t.dim).child(this.file ?? this.root?.split(/[\\/]/).pop() ?? "")))
       .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
-      .when(Boolean(this.file), el => el.child(this.code
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-        : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")));
+      .when(Boolean(this.file), el => el.child(this.fileView(t)));
   }
 }

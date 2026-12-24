@@ -1,10 +1,12 @@
 # Shared Herdr configuration
 
-The [personal desktop layout](desktop/layouts/michael-close-spaces.json) adds
-a [close button](desktop/mods/michael-spaces-close/main.js) to each space and
-[soft wrapping](desktop/mods/michael-files-softwrap/main.js) to Files previews.
-Open a text file in **Files** to see long lines wrap automatically. The preview
-leaves the file contents unchanged.
+On macOS and Windows, the [personal desktop layout](desktop/layouts/michael-close-spaces.json)
+adds a [close button](desktop/mods/michael-spaces-close/main.js) to each space
+and uses the same [Files panel](desktop/mods/michael-files-softwrap/main.js).
+
+Open a `.md` or `.markdown` file in **Files** to see the rendered **Preview**.
+Choose **Source** to see the Markdown with line numbers and soft wrapping.
+Both views are read-only. Other text files still open in the soft-wrapped editor.
 
 - [Desktop settings](desktop/settings.json)
 - [Desktop layout and widths](desktop/layout.json)
@@ -21,6 +23,14 @@ and back up affected files. Preserve unrelated settings, machine-specific paths
 and platform keyboard shortcuts.
 
 ### Desktop
+
+If `michael-close-spaces` is already active and you only want the Markdown
+toggle, back up the installed `mods/michael-files-softwrap/main.js` and replace
+it with [the shared file](desktop/mods/michael-files-softwrap/main.js).
+Run `herdr-app check` on the installed mod folder and skip to step 5.
+The toggle uses the same file on macOS and Windows and needs no new shortcuts.
+
+For a full setup, follow these steps.
 
 1. Open Herdr and apply the shared settings and appropriate shortcuts.
 2. Copy both complete folders from [desktop/mods](desktop/mods) into the
@@ -40,8 +50,10 @@ and platform keyboard shortcuts.
    ```
 
 5. Check `herdr-app status` for the active layout and errors. Verify that
-   each space has an **×** button and that a long line wraps when you narrow
-   the Files preview. To return to the built-in layout, run
+   each space has an **×** button. Open this README in **Files** and check
+   that **Preview** shows formatted headings. Switch to **Source**, narrow
+   the panel to check wrapping, then switch back to **Preview**.
+   To return to the built-in layout, run
    `herdr-app do layout.switch --name main`.
 
 ### TUI
